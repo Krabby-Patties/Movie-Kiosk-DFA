@@ -1,0 +1,167 @@
+{
+  "name": "kiosk",
+  "description": "Movie ticketing kiosk DFA (CS 3110 Project 1, Group 9). delta[state][symbol] = next state. Edit this file, not the code, to change the machine.",
+  "start": "Idle",
+  "accepting": [
+    "Idle",
+    "Ticket_Dispensed"
+  ],
+  "states": [
+    {
+      "name": "Idle",
+      "label": "q0",
+      "meaning": "waiting for a customer",
+      "output": "show movie list"
+    },
+    {
+      "name": "Movie_Selected",
+      "label": "q1",
+      "meaning": "movie chosen, choosing seats",
+      "output": "show seat map"
+    },
+    {
+      "name": "Seats_Chosen",
+      "label": "q2",
+      "meaning": "seats held, awaiting payment",
+      "output": "show total and payment methods"
+    },
+    {
+      "name": "Payment_Processed",
+      "label": "q3",
+      "meaning": "paid, printing tickets",
+      "output": "show 'printing tickets'"
+    },
+    {
+      "name": "Ticket_Dispensed",
+      "label": "q4",
+      "meaning": "tickets and change out",
+      "output": "dispense tickets and change"
+    },
+    {
+      "name": "Error_Detected",
+      "label": "q5",
+      "meaning": "seat or payment error, offering recovery",
+      "output": "show error and recovery options"
+    },
+    {
+      "name": "Trap",
+      "label": "q6",
+      "meaning": "dead state for out-of-order input",
+      "output": "show 'invalid sequence' (never reached by the CLI)"
+    }
+  ],
+  "alphabet": [
+    {
+      "symbol": "movie_selected",
+      "code": "m",
+      "meaning": "The customer selects a movie (or changes the selection)."
+    },
+    {
+      "symbol": "seats_chosen",
+      "code": "s",
+      "meaning": "The customer picks seats and every picked seat is free."
+    },
+    {
+      "symbol": "payment_made",
+      "code": "p",
+      "meaning": "A payment (cash, card or e-wallet) succeeds and covers the total."
+    },
+    {
+      "symbol": "seats_unavailable",
+      "code": "u",
+      "meaning": "A requested or held seat is taken (overbooked or sold out)."
+    },
+    {
+      "symbol": "payment_failed",
+      "code": "f",
+      "meaning": "A payment is declined, cannot make change, or fails at capture."
+    },
+    {
+      "symbol": "error_resolved",
+      "code": "r",
+      "meaning": "The customer fixes the error: new free seats, or a retried payment is about to be made."
+    },
+    {
+      "symbol": "ticket_dispensed",
+      "code": "t",
+      "meaning": "The kiosk prints the tickets and pays out any change."
+    },
+    {
+      "symbol": "reset",
+      "code": "x",
+      "meaning": "Added symbol: cancel button or inactivity timeout; after a sale, the customer taking the tickets."
+    }
+  ],
+  "delta": {
+    "Idle": {
+      "movie_selected": "Movie_Selected",
+      "seats_chosen": "Trap",
+      "payment_made": "Trap",
+      "seats_unavailable": "Trap",
+      "payment_failed": "Trap",
+      "error_resolved": "Trap",
+      "ticket_dispensed": "Trap",
+      "reset": "Idle"
+    },
+    "Movie_Selected": {
+      "movie_selected": "Movie_Selected",
+      "seats_chosen": "Seats_Chosen",
+      "payment_made": "Trap",
+      "seats_unavailable": "Error_Detected",
+      "payment_failed": "Trap",
+      "error_resolved": "Trap",
+      "ticket_dispensed": "Trap",
+      "reset": "Idle"
+    },
+    "Seats_Chosen": {
+      "movie_selected": "Movie_Selected",
+      "seats_chosen": "Seats_Chosen",
+      "payment_made": "Payment_Processed",
+      "seats_unavailable": "Error_Detected",
+      "payment_failed": "Error_Detected",
+      "error_resolved": "Trap",
+      "ticket_dispensed": "Trap",
+      "reset": "Idle"
+    },
+    "Payment_Processed": {
+      "movie_selected": "Trap",
+      "seats_chosen": "Trap",
+      "payment_made": "Trap",
+      "seats_unavailable": "Error_Detected",
+      "payment_failed": "Error_Detected",
+      "error_resolved": "Trap",
+      "ticket_dispensed": "Ticket_Dispensed",
+      "reset": "Idle"
+    },
+    "Ticket_Dispensed": {
+      "movie_selected": "Trap",
+      "seats_chosen": "Trap",
+      "payment_made": "Trap",
+      "seats_unavailable": "Trap",
+      "payment_failed": "Trap",
+      "error_resolved": "Trap",
+      "ticket_dispensed": "Trap",
+      "reset": "Idle"
+    },
+    "Error_Detected": {
+      "movie_selected": "Movie_Selected",
+      "seats_chosen": "Trap",
+      "payment_made": "Trap",
+      "seats_unavailable": "Error_Detected",
+      "payment_failed": "Error_Detected",
+      "error_resolved": "Seats_Chosen",
+      "ticket_dispensed": "Trap",
+      "reset": "Idle"
+    },
+    "Trap": {
+      "movie_selected": "Trap",
+      "seats_chosen": "Trap",
+      "payment_made": "Trap",
+      "seats_unavailable": "Trap",
+      "payment_failed": "Trap",
+      "error_resolved": "Trap",
+      "ticket_dispensed": "Trap",
+      "reset": "Trap"
+    }
+  }
+}
