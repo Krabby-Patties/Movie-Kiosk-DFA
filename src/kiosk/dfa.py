@@ -58,3 +58,61 @@ class DFA:
             self.symbol_for_token[symbol.lower()] = symbol
             self.symbol_for_token[self.symbol_codes[symbol].lower()] = symbol
 
+    @classmethod
+    def load(cls, model_file=DEFAULT_MODEL_FILE):
+        """Read a model JSON file and return the DFA it describes."""
+        with open(model_file, encoding="utf-8") as file:
+            model = json.load(file, object_pairs_hook=reject_duplicate_keys)
+        try:
+            states = []
+            state_labels = {}
+            state_meanings = {}
+            state_outputs = {}
+            for state_entry in model["states"]:
+                state_name = state_entry["name"]
+                states.append(state_name)
+                state_labels[state_name] = state_entry.get("label", state_name)
+                state_meanings[state_name] = state_entry.get("meaning", "")
+                state_outputs[state_name] = state_entry.get("output", "")
+            alphabet = []
+            symbol_codes = {}
+            for symbol_entry in model["alphabet"]:
+                symbol = symbol_entry["symbol"]
+                alphabet.append(symbol)
+                symbol_codes[symbol] = symbol_entry.get("code", symbol)
+            return cls(states, alphabet, model["delta"], model["start"], model["accepting"],
+                       state_labels, state_meanings, symbol_codes, state_outputs)
+        except KeyError as error:
+            raise ModelError(f"model file is missing field {error}") from error
+
+    def check_is_valid_dfa(self):
+        """Raise ModelError unless the table is a total, deterministic DFA."""
+        if len(set(self.states)) != len(self.states) or len(set(self.alphabet)) != len(self.alphabet):
+            raise ModelError("repeated state or symbol name")
+        for symbol in self.alphabet:
+            if symbol in EPSILON_SPELLINGS:
+                raise ModelError(f"epsilon is not a DFA input symbol: {set([symbol])}")
+        if self.start_state not in self.states:
+            raise ModelError(f"start state {self.start_state!r} not in Q")
+        for state in self.accepting_states:
+            if state not in self.states:
+                raise ModelError(f"accepting states {set(self.accepting_states) - set(self.states)} not in Q")
+        if set(self.transition_table) != set(self.states):
+            raise ModelError(
+                f"delta rows {sorted(set(self.transition_table) ^ set(self.states))} do not match Q")
+        for state in self.states:
+            row = self.transition_table[state]
+            for symbol in row:
+                if symbol in EPSILON_SPELLINGS:
+                    raise ModelError(f"epsilon move out of {state}: not allowed in a DFA")
+                if symbol not in self.alphabet:
+                    symbols_not_in_alphabet = sorted(set(row) - set(self.alphabet))
+                    raise ModelError(f"row {state} uses symbols not in Sigma: {symbols_not_in_alphabet}")
+            for symbol in self.alphabet:
+                if symbol not in row:
+                    missing_symbols = sorted(set(self.alphabet) - set(row))
+                    raise ModelError(f"empty cell(s): delta({state}, {missing_symbols}) undefined")
+                next_state = row[symbol]
+                if not isinstance(next_state, str) or next_state not in self.states:
+                    raise ModelError(f"delta({state}, {symbol}) = {next_state!r} is not a single state of Q")
+
