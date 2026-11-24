@@ -116,3 +116,96 @@ class DFA:
                 if not isinstance(next_state, str) or next_state not in self.states:
                     raise ModelError(f"delta({state}, {symbol}) = {next_state!r} is not a single state of Q")
 
+    def split_into_symbols(self, input_text):
+        """Split 'm s p t' or 'movie_selected, seats_chosen' into alphabet symbols."""
+        if isinstance(input_text, str):
+            tokens = re.split(r"[\s,]+", input_text.strip())
+        else:
+            tokens = list(input_text)
+        tokens_without_blanks = []
+        for token in tokens:
+            if token:
+                tokens_without_blanks.append(token)
+        if tokens_without_blanks in (["ε"], ["eps"], ["epsilon"]):  # the empty string, written out
+            return []
+        symbols = []
+        for position, token in enumerate(tokens_without_blanks, start=1):
+            token_key = token.strip().lower()
+            if token_key not in self.symbol_for_token:
+                raise UnknownSymbolError(
+                    f"'{token}' (token {position}) is not in the alphabet; "
+                    f"valid symbols: {', '.join(self.alphabet)}")
+            symbols.append(self.symbol_for_token[token_key])
+        return symbols
+
+    def next_state(self, current_state, input_symbol):
+        """Return delta(current_state, input_symbol)."""
+        return self.transition_table[current_state][input_symbol]
+
+    def run(self, input_text):
+        """Read one input string from the start state and return the states visited and the verdict."""
+        input_symbols = self.split_into_symbols(input_text)
+        states_visited = [self.start_state]
+        current_state = self.start_state
+        for input_symbol in input_symbols:
+            current_state = self.next_state(current_state, input_symbol)
+            states_visited.append(current_state)
+        accepted = current_state in self.accepting_states
+        return RunResult(tuple(input_symbols), tuple(states_visited), accepted)
+
+    def accepts(self, input_text):
+        """Return True if the input string ends in an accepting state."""
+        return self.run(input_text).accepted
+
+    def reachable_states(self):
+        """Return the states that can be reached from the start state, in model order."""
+        reached_states = [self.start_state]
+        states_to_visit = [self.start_state]
+        while states_to_visit:
+            current_state = states_to_visit.pop(0)
+            for input_symbol in self.alphabet:
+                next_state = self.next_state(current_state, input_symbol)
+                if next_state not in reached_states:
+                    reached_states.append(next_state)
+                    states_to_visit.append(next_state)
+        states_in_model_order = []
+        for state in self.states:
+            if state in reached_states:
+                states_in_model_order.append(state)
+        return states_in_model_order
+
+    def trap_states(self):
+        """Return the non-accepting states that loop to themselves on every symbol."""
+        traps = []
+        for state in self.states:
+            if state in self.accepting_states:
+                continue
+            loops_on_every_symbol = True
+            for input_symbol in self.alphabet:
+                if self.next_state(state, input_symbol) != state:
+                    loops_on_every_symbol = False
+            if loops_on_every_symbol:
+                traps.append(state)
+        return traps
+
+    def format_trace(self, result):
+        """Return a trace such as 'Idle --m--> Movie_Selected  REJECT'."""
+        parts = [result.states_visited[0]]
+        for input_symbol, state in zip(result.input_symbols, result.states_visited[1:]):
+            parts.append(f"--{self.symbol_codes[input_symbol]}--> {state}")
+        verdict = "ACCEPT" if result.accepted else "REJECT"
+        return " ".join(parts) + "  " + verdict
+
+
+def reject_duplicate_keys(key_value_pairs):
+    """JSON hook: a repeated key would silently hide a second transition."""
+    keys_seen = []
+    for key, value in key_value_pairs:
+        keys_seen.append(key)
+    duplicate_keys = []
+    for key in keys_seen:
+        if keys_seen.count(key) > 1 and key not in duplicate_keys:
+            duplicate_keys.append(key)
+    if duplicate_keys:
+        raise ModelError(f"duplicate key(s) {sorted(duplicate_keys)}: one transition per (state, symbol) only")
+    return dict(key_value_pairs)
