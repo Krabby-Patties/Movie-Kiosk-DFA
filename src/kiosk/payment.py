@@ -95,3 +95,92 @@ class PaymentResult:
         self.message = message
         self.account = account  # wallet id, used for refunds
 
+
+class CashDrawer:
+    """The cash slot plus the notes and coins available for change."""
+
+    def __init__(self):
+        self.change_inventory = {1000: 5, 500: 5, 100: 10, 25: 20, 10: 20, 5: 20}
+        self.inserted_amounts_in_cents = []
+
+    @property
+    def amount_inserted_in_cents(self):
+        return sum(self.inserted_amounts_in_cents)
+
+    def insert(self, amount_in_cents):
+        """Accept one note or coin, or raise ValueError if the denomination is not accepted."""
+        if amount_in_cents not in ACCEPTED_DENOMINATIONS_IN_CENTS:
+            accepted_text = ", ".join(format_money(denomination) for denomination in ACCEPTED_DENOMINATIONS_IN_CENTS)
+            raise ValueError(f"{format_money(amount_in_cents)} is not accepted; use " + accepted_text)
+        self.inserted_amounts_in_cents.append(amount_in_cents)
+
+    def return_inserted_cash(self):
+        """Give back everything inserted so far and return that amount."""
+        returned_amount = self.amount_inserted_in_cents
+        self.inserted_amounts_in_cents = []
+        return returned_amount
+
+    def settle(self, total_in_cents):
+        """Keep the inserted cash and plan the change, or fail and return the cash."""
+        amount_tendered = self.amount_inserted_in_cents
+        if amount_tendered < total_in_cents:
+            return PaymentResult(False, "cash", amount_tendered_in_cents=amount_tendered,
+                                 message=f"only {format_money(amount_tendered)} inserted, "
+                                         f"{format_money(total_in_cents)} due")
+        change_in_cents = amount_tendered - total_in_cents
+        cash_available_for_change = dict(self.change_inventory)
+        for inserted_amount in self.inserted_amounts_in_cents:  # inserted money can be paid back out as change
+            cash_available_for_change[inserted_amount] = cash_available_for_change.get(inserted_amount, 0) + 1
+        change_plan = make_change(change_in_cents, cash_available_for_change)
+        if change_plan is None:
+            self.return_inserted_cash()
+            return PaymentResult(False, "cash", amount_tendered_in_cents=amount_tendered,
+                                 message=f"cannot make {format_money(change_in_cents)} change; "
+                                         f"{format_money(amount_tendered)} returned")
+        for denomination, count in change_plan.items():
+            cash_available_for_change[denomination] -= count
+        self.change_inventory = cash_available_for_change
+        self.inserted_amounts_in_cents = []
+        return PaymentResult(True, "cash", amount_charged_in_cents=total_in_cents,
+                             amount_tendered_in_cents=amount_tendered, change_in_cents=change_in_cents,
+                             change_breakdown=change_plan, message="cash accepted")
+
+
+def charge_card(card_number, total_in_cents):
+    """Charge the card, or return a failed result; raise ValueError if the number is malformed."""
+    digits = card_number.replace(" ", "").replace("-", "")
+    if not digits.isdigit() or not 13 <= len(digits) <= 19:
+        raise ValueError("card number must be 13-19 digits")
+    if not card_number_passes_luhn_check(digits):
+        return PaymentResult(False, "card", message="card number failed the checksum; card rejected")
+    if digits == DECLINED_TEST_CARD_NUMBER:
+        return PaymentResult(False, "card", message="card declined by bank")
+    return PaymentResult(True, "card", amount_charged_in_cents=total_in_cents,
+                         amount_tendered_in_cents=total_in_cents,
+                         message=f"card ending {digits[-4:]} approved", account=digits[-4:])
+
+
+class EWallet:
+    """Demo e-wallet accounts with balances in cents."""
+
+    def __init__(self):
+        self.balances_in_cents = {"alice@pay": 10000, "bob@pay": 500}
+
+    def charge(self, wallet_id, total_in_cents):
+        """Charge the wallet, or return a failed result; raise ValueError if no wallet id was entered."""
+        wallet_id = wallet_id.strip().lower()
+        if not wallet_id:
+            raise ValueError("enter a wallet ID such as alice@pay")
+        if wallet_id not in self.balances_in_cents:
+            return PaymentResult(False, "e-wallet", message=f"wallet {wallet_id} not found")
+        if self.balances_in_cents[wallet_id] < total_in_cents:
+            return PaymentResult(False, "e-wallet",
+                                 message=f"insufficient balance ({format_money(self.balances_in_cents[wallet_id])})")
+        self.balances_in_cents[wallet_id] -= total_in_cents
+        return PaymentResult(True, "e-wallet", amount_charged_in_cents=total_in_cents,
+                             amount_tendered_in_cents=total_in_cents,
+                             message=f"{wallet_id} charged {format_money(total_in_cents)}", account=wallet_id)
+
+    def refund(self, wallet_id, amount_in_cents):
+        """Put a refunded amount back into the wallet."""
+        self.balances_in_cents[wallet_id] = self.balances_in_cents.get(wallet_id, 0) + amount_in_cents
