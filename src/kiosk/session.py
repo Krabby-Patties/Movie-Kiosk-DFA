@@ -94,3 +94,73 @@ class KioskSession:
             return 0
         return self.selected_movie.price_cents * len(self.seats_held_for_this_order)
 
+    def select_movie(self, movie_id):
+        """Choose a movie (movie_selected), starting a new order."""
+        if movie_id not in self.movies:
+            raise ValueError(f"no movie number {movie_id}")
+        self.refuse_if_not_allowed("movie_selected")
+        self.cash_drawer.return_inserted_cash()
+        self.clear_order()
+        self.selected_movie = self.movies[movie_id]
+        return self.send_symbol("movie_selected")
+
+    def choose_seats(self, requested_seats):
+        """Choose seats: seats_chosen, or error_resolved after a seat error; taken seats send seats_unavailable.
+
+        Returns True if the seats are now held.
+        """
+        if self.selected_movie is None:
+            raise ProtocolError("choose a movie first")
+        fixing_a_seat_error = self.current_state == "Error_Detected"
+        if fixing_a_seat_error and self.error_kind != "seats":
+            raise ProtocolError("this is a payment error: retry the payment or cancel")
+        seats_are_free = self.selected_movie.seats_are_free(requested_seats)
+        if not seats_are_free:
+            input_symbol = "seats_unavailable"
+        elif fixing_a_seat_error:
+            input_symbol = "error_resolved"
+        else:
+            input_symbol = "seats_chosen"
+        self.refuse_if_not_allowed(input_symbol)
+        if seats_are_free:
+            self.seats_held_for_this_order = list(requested_seats)
+            self.error_kind = None
+            self.error_detail = ""
+        else:
+            taken_seats = sorted(set(requested_seats) & self.selected_movie.taken_seats)
+            self.error_kind = "seats"
+            self.error_detail = f"seat(s) {', '.join(taken_seats)} already taken"
+        self.send_symbol(input_symbol)
+        return seats_are_free
+
+    def pay(self, payment_method, payment_detail=""):
+        """Pay the total. Cash must already be in the drawer.
+
+        After a payment error, a successful retry sends error_resolved and then payment_made.
+        """
+        retrying_after_payment_error = self.current_state == "Error_Detected"
+        if retrying_after_payment_error and self.error_kind != "payment":
+            raise ProtocolError("this is a seat error: choose other seats first")
+        self.refuse_if_not_allowed("error_resolved" if retrying_after_payment_error else "payment_made")
+        total_in_cents = self.order_total_in_cents
+        if payment_method == "cash":
+            payment_result = self.cash_drawer.settle(total_in_cents)
+        elif payment_method == "card":
+            payment_result = charge_card(payment_detail, total_in_cents)  # ValueError = bad input, no symbol
+        elif payment_method == "e-wallet":
+            payment_result = self.e_wallet.charge(payment_detail, total_in_cents)
+        else:
+            raise ValueError(f"unknown payment method {payment_method!r}")
+        if payment_result.succeeded:
+            if retrying_after_payment_error:
+                self.send_symbol("error_resolved")
+            self.payment_result = payment_result
+            self.error_kind = None
+            self.error_detail = ""
+            self.send_symbol("payment_made")
+        else:
+            self.error_kind = "payment"
+            self.error_detail = payment_result.message
+            self.send_symbol("payment_failed")
+        return payment_result
+
