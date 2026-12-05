@@ -164,3 +164,75 @@ class KioskSession:
             self.send_symbol("payment_failed")
         return payment_result
 
+    def refund_payment(self):
+        """Refund the payment if one was made, and return a message describing the refund."""
+        payment_result = self.payment_result
+        self.payment_result = None
+        if payment_result is None:
+            return ""
+        if payment_result.payment_method == "cash":
+            for denomination, count in payment_result.change_breakdown.items():  # change was never paid out
+                self.cash_drawer.change_inventory[denomination] = (
+                    self.cash_drawer.change_inventory.get(denomination, 0) + count)
+            refund_message = f"{format_money(payment_result.amount_tendered_in_cents)} cash returned"
+        elif payment_result.payment_method == "e-wallet":
+            self.e_wallet.refund(payment_result.account, payment_result.amount_charged_in_cents)
+            refund_message = f"{format_money(payment_result.amount_charged_in_cents)} refunded to {payment_result.account}"
+        else:
+            refund_message = f"{format_money(payment_result.amount_charged_in_cents)} card charge reversed"
+        return refund_message
+
+    def dispense_tickets(self):
+        """In Payment_Processed, print the tickets (ticket_dispensed), unless an injected fault stops it.
+
+        Returns the tickets, or None if a fault sent the kiosk to the error state.
+        """
+        if self.current_state != "Payment_Processed":
+            raise ProtocolError(f"nothing to dispense in state {self.current_state}")
+        fault = self.fault_to_inject
+        self.fault_to_inject = None
+        if fault == "capture":
+            self.refuse_if_not_allowed("payment_failed")
+            refund_message = self.refund_payment()
+            self.error_kind = "payment"
+            self.error_detail = f"payment capture failed at the bank; {refund_message}"
+            self.send_symbol("payment_failed")
+            return None
+        if fault == "seat-race":
+            self.refuse_if_not_allowed("seats_unavailable")
+            refund_message = self.refund_payment()
+            self.selected_movie.taken_seats |= set(self.seats_held_for_this_order)  # another kiosk sold them first
+            self.error_kind = "seats"
+            self.error_detail = (f"seat(s) {', '.join(self.seats_held_for_this_order)} were sold at another kiosk; "
+                                 f"{refund_message}")
+            self.seats_held_for_this_order = []
+            self.send_symbol("seats_unavailable")
+            return None
+        self.refuse_if_not_allowed("ticket_dispensed")
+        self.selected_movie.taken_seats |= set(self.seats_held_for_this_order)
+        self.printed_tickets = []
+        for seat in self.seats_held_for_this_order:
+            self.printed_tickets.append(Ticket(self.selected_movie.title, self.selected_movie.time, seat,
+                                               self.selected_movie.price_cents))
+        self.send_symbol("ticket_dispensed")
+        return self.printed_tickets
+
+    def cancel_order(self):
+        """Send reset from an active state: cancel the order and refund anything paid."""
+        self.refuse_if_not_allowed("reset")
+        refund_message = self.refund_payment()
+        returned_cash = self.cash_drawer.return_inserted_cash()
+        if returned_cash:
+            if refund_message:
+                refund_message += "; "
+            refund_message += f"{format_money(returned_cash)} cash returned"
+        self.send_symbol("reset")
+        self.clear_order()
+        return refund_message
+
+    def collect_tickets(self):
+        """Send reset from Ticket_Dispensed: the customer took the tickets."""
+        if self.current_state != "Ticket_Dispensed":
+            raise ProtocolError("no tickets to collect")
+        self.send_symbol("reset")
+        self.clear_order()
