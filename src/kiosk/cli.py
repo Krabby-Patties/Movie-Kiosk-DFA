@@ -144,3 +144,109 @@ def choose_seats_from_text(kiosk, seats_text):
     else:
         print(f"  ! {kiosk.error_detail}")
 
+
+def take_payment(kiosk, payment_choice):
+    """Take a payment with the chosen method: 1 cash, 2 card, 3 e-wallet."""
+    total_in_cents = kiosk.order_total_in_cents
+    if payment_choice == "1":
+        accepted_text = ", ".join(format_money(denomination) for denomination in ACCEPTED_DENOMINATIONS_IN_CENTS)
+        print("  Cash accepted: " + accepted_text + "  ('stop' returns your money)")
+        while kiosk.cash_drawer.amount_inserted_in_cents < total_in_cents:
+            inserted_text = format_money(kiosk.cash_drawer.amount_inserted_in_cents)
+            answer = read_answer(kiosk, f"  Insert [{inserted_text} of {format_money(total_in_cents)}]: ")
+            if answer.lower() in ("stop", "x"):
+                print(f"  {format_money(kiosk.cash_drawer.return_inserted_cash())} returned")
+                return
+            try:
+                kiosk.cash_drawer.insert(parse_amount(answer))
+            except ValueError as error:
+                print(f"  ! rejected and returned: {error}")
+        payment_result = kiosk.pay("cash")
+    elif payment_choice == "2":
+        print(f"  (demo: 4242 4242 4242 4242 approves, {DECLINED_TEST_CARD_NUMBER} is declined)")
+        card_number = read_answer(kiosk, "  Card number: ")
+        try:
+            payment_result = kiosk.pay("card", card_number)
+        except ValueError as error:
+            print(f"  ! {error}")
+            return
+    elif payment_choice == "3":
+        print("  (demo wallets: alice@pay has $100.00, bob@pay has $5.00)")
+        wallet_id = read_answer(kiosk, "  Wallet ID: ")
+        try:
+            payment_result = kiosk.pay("e-wallet", wallet_id)
+        except ValueError as error:
+            print(f"  ! {error}")
+            return
+    else:
+        print(f"  ! '{payment_choice}' is not an option")
+        return
+    if payment_result.succeeded:
+        change_text = f", change due {format_money(payment_result.change_in_cents)}" if payment_result.change_in_cents else ""
+        print(f"  -> payment OK ({payment_result.message}){change_text}")
+    else:
+        print(f"  ! payment failed: {payment_result.message}")
+
+
+def handle_one_prompt(kiosk):
+    """Show the current state and handle one customer action, depending on the state."""
+    current_state = kiosk.current_state
+    print(f"\n[{kiosk.automaton.state_labels[current_state]} {current_state}] {kiosk.automaton.state_outputs.get(current_state, '')}")
+    if current_state == "Idle":
+        ask_for_movie(kiosk, "Choose a movie number: ")
+    elif current_state == "Movie_Selected":
+        print(kiosk.selected_movie.seat_map(kiosk.seats_held_for_this_order))
+        answer = read_answer(kiosk, "Seats (e.g. B3,B4), m = other movie, x = cancel: ")
+        if answer.lower() == "x":
+            cancel_and_report(kiosk)
+        elif answer.lower() == "m":
+            ask_for_movie(kiosk)
+        else:
+            choose_seats_from_text(kiosk, answer)
+    elif current_state == "Seats_Chosen":
+        print(f"  {kiosk.selected_movie.title} {kiosk.selected_movie.time}, "
+            f"seats {', '.join(kiosk.seats_held_for_this_order)}, total {format_money(kiosk.order_total_in_cents)}")
+        answer = read_answer(kiosk, "Pay: 1 cash, 2 card, 3 e-wallet | s = change seats, m = other movie, x = cancel: ")
+        if answer.lower() == "x":
+            cancel_and_report(kiosk)
+        elif answer.lower() == "m":
+            ask_for_movie(kiosk)
+        elif answer.lower() == "s":
+            print(kiosk.selected_movie.seat_map(kiosk.seats_held_for_this_order))
+            choose_seats_from_text(kiosk, read_answer(kiosk, "New seats: "))
+        else:
+            take_payment(kiosk, answer)
+    elif current_state == "Payment_Processed":
+        print("  printing tickets ...")
+        if kiosk.dispense_tickets() is None:
+            print(f"  ! {kiosk.error_detail}")
+    elif current_state == "Ticket_Dispensed":
+        for ticket in kiosk.printed_tickets:
+            print("  " + str(ticket))
+        payment_result = kiosk.payment_result
+        if payment_result and payment_result.change_in_cents:
+            change_parts = []
+            for denomination, count in sorted(payment_result.change_breakdown.items(), reverse=True):
+                change_parts.append(f"{count} x {format_money(denomination)}")
+            print(f"  [CHANGE] {format_money(payment_result.change_in_cents)} = {', '.join(change_parts)}")
+        read_answer(kiosk, "Press Enter to take your tickets: ")
+        kiosk.collect_tickets()
+        print("  Enjoy the movie!")
+    elif current_state == "Error_Detected":
+        print(f"  ! error: {kiosk.error_detail}")
+        if kiosk.error_kind == "seats":
+            print(kiosk.selected_movie.seat_map())
+            answer = read_answer(kiosk, "Recover: enter other seats, m = other movie, x = cancel: ")
+        else:
+            answer = read_answer(kiosk, "Recover: retry with 1 cash, 2 card, 3 e-wallet | m = other movie, x = cancel: ")
+        if answer.lower() == "x":
+            cancel_and_report(kiosk)
+        elif answer.lower() == "m":
+            ask_for_movie(kiosk)
+        elif kiosk.error_kind == "seats":
+            choose_seats_from_text(kiosk, answer)
+        else:
+            take_payment(kiosk, answer)
+    else:  # the trap state; the CLI refuses every action that leads here
+        raise ProtocolError(f"kiosk reached {current_state}")
+
