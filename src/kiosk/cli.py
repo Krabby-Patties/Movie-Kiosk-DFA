@@ -74,3 +74,73 @@ def run_input_string(automaton, input_text):
     print(f"result: {verdict} (final state {final_state} = {automaton.state_labels[final_state]}, {accepting_text})")
     return 0 if result.accepted else 1
 
+
+class QuitRequested(Exception):
+    """The customer typed q at a prompt."""
+
+
+def run_interactive_kiosk(kiosk):
+    """Run the text kiosk until the customer quits."""
+    print(BANNER)
+    while True:
+        try:
+            handle_one_prompt(kiosk)
+        except QuitRequested:
+            print("Goodbye.")
+            return 0
+        except (EOFError, KeyboardInterrupt):
+            if kiosk.current_state not in ("Idle", "Ticket_Dispensed"):
+                refund_message = kiosk.cancel_order()
+                print(f"\n[session ended - order cancelled{': ' + refund_message if refund_message else ''}]")
+            print("\nGoodbye.")
+            return 0
+
+
+def read_answer(kiosk, prompt_text):
+    """Read one answer; q quits, cancelling an order in progress."""
+    answer = input(prompt_text).strip()
+    if answer.lower() in ("q", "quit", "exit"):
+        if kiosk.current_state not in ("Idle", "Ticket_Dispensed"):
+            refund_message = kiosk.cancel_order()
+            if refund_message:
+                print(f"  refund: {refund_message}")
+        raise QuitRequested
+    return answer
+
+
+def cancel_and_report(kiosk):
+    """Cancel the order and print what was refunded."""
+    refund_message = kiosk.cancel_order()
+    print("  order cancelled" + (f"; {refund_message}" if refund_message else ""))
+
+
+def ask_for_movie(kiosk, prompt_text="Movie number: "):
+    """Show the movie list and select the movie the customer types."""
+    for movie in kiosk.movies.values():
+        sold_out_text = "  (sold out)" if len(movie.taken_seats) == len(movie.all_seats()) else ""
+        print(f"  {movie.movie_id}) {movie.title:<34} {movie.time:>8}  {format_money(movie.price_cents)}{sold_out_text}")
+    answer = read_answer(kiosk, prompt_text)
+    if answer.lower() == "x" and kiosk.current_state != "Idle":
+        cancel_and_report(kiosk)
+        return
+    try:
+        kiosk.select_movie(int(answer))
+        print(f"  -> {kiosk.selected_movie.title} selected")
+    except ValueError:
+        print(f"  ! '{answer}' is not a movie number; enter 1-{len(kiosk.movies)}")
+
+
+def choose_seats_from_text(kiosk, seats_text):
+    """Parse the typed seats and try to hold them."""
+    try:
+        requested_seats = parse_seats(seats_text)
+    except ValueError as error:
+        print(f"  ! {error}")
+        return
+    if kiosk.choose_seats(requested_seats):
+        seat_count = len(requested_seats)
+        print(f"  -> holding {', '.join(requested_seats)}: {seat_count} x "
+            f"{format_money(kiosk.selected_movie.price_cents)} = {format_money(kiosk.order_total_in_cents)}")
+    else:
+        print(f"  ! {kiosk.error_detail}")
+
