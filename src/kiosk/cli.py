@@ -250,3 +250,31 @@ def handle_one_prompt(kiosk):
     else:  # the trap state; the CLI refuses every action that leads here
         raise ProtocolError(f"kiosk reached {current_state}")
 
+
+def main(argv=None):
+    """Parse the command line and start the requested mode."""
+    parser = argparse.ArgumentParser(prog="python -m kiosk", description="DFA-driven movie ticketing kiosk")
+    parser.add_argument("--run", metavar="SYMBOLS",
+                        help='run the DFA on a string of symbols or codes, e.g. --run "m s p t x"')
+    parser.add_argument("--table", action="store_true", help="print the transition table and exit")
+    parser.add_argument("--model", default=str(DEFAULT_MODEL_FILE), help="model JSON file (default model/kiosk.json)")
+    parser.add_argument("--fault", choices=FAULTS_THAT_CAN_BE_INJECTED,
+                        help="inject one fault when tickets are printed (shows the error edges out of Payment_Processed)")
+    parser.add_argument("--gui", action="store_true", help="open the browser GUI (local web server)")
+    parser.add_argument("--port", type=int, default=8000, help="port for --gui (default 8000; 0 picks a free port)")
+    parser.add_argument("--no-browser", action="store_true", help="with --gui, do not open the browser automatically")
+    arguments = parser.parse_args(argv)
+    try:
+        automaton = DFA.load(arguments.model)
+    except (OSError, ModelError, json.JSONDecodeError) as error:
+        print(f"error: cannot load model {arguments.model}: {error}", file=sys.stderr)
+        return 3
+    if arguments.table:
+        print(format_transition_table(automaton))
+        return 0
+    if arguments.run is not None:
+        return run_input_string(automaton, arguments.run)
+    if arguments.gui:
+        from .web import serve
+        return serve(arguments.port, fault=arguments.fault, open_browser=not arguments.no_browser, automaton=automaton)
+    return run_interactive_kiosk(KioskSession(automaton, fault=arguments.fault))
