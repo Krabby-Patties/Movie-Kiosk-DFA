@@ -1,0 +1,468 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Movie Ticketing Kiosk - CS 3110 Group 9</title>
+<style>
+  :root { --ink:#1d2433; --muted:#6b7280; --line:#d6dae3; --accent:#1f4e8c; --ok:#1f7a3a; --bad:#b3261e; --bg:#f3f5f9; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: "Segoe UI", system-ui, Arial, sans-serif; background:var(--bg); color:var(--ink); }
+  header { background:#14213d; color:#fff; padding:12px 20px; display:flex; justify-content:space-between; align-items:center; }
+  header h1 { font-size:20px; margin:0; font-weight:600; }
+  header span { font-size:13px; opacity:.8; }
+  main { display:grid; grid-template-columns: minmax(0, 1fr) 330px; gap:16px; padding:16px 20px; max-width:1200px; margin:0 auto; }
+  .panel { background:#fff; border:1px solid var(--line); border-radius:10px; padding:14px 16px; margin-bottom:14px; }
+  .panel h2 { margin:0 0 10px; font-size:16px; }
+  button { font:inherit; border:1px solid var(--line); background:#fff; border-radius:7px; padding:7px 12px; cursor:pointer; }
+  button:hover:not(:disabled) { border-color:var(--accent); }
+  button:disabled { opacity:.4; cursor:not-allowed; }
+  button.primary { background:var(--accent); color:#fff; border-color:var(--accent); }
+  button.danger { color:var(--bad); border-color:#e3b3af; }
+  input, select { font:inherit; padding:6px 8px; border:1px solid var(--line); border-radius:6px; }
+  .notice { padding:9px 12px; border-radius:7px; margin-bottom:14px; border:1px solid var(--line); background:#eef2f8; }
+  .notice.ok { background:#e9f5ec; border-color:#b7dcc1; }
+  .notice.error { background:#fbeceb; border-color:#efc1bd; color:var(--bad); }
+  .movies { display:grid; gap:8px; }
+  .movie { display:flex; justify-content:space-between; align-items:center; text-align:left; }
+  .movie.selected { border:2px solid var(--accent); background:#eaf1fb; }
+  .movie small { color:var(--muted); }
+  .screen { text-align:center; font-size:11px; letter-spacing:4px; color:var(--muted); border-top:3px solid #9aa3b2; margin:4px 20px 10px; padding-top:2px; }
+  .seats { display:grid; grid-template-columns: 22px repeat(8, 36px); gap:6px; justify-content:center; align-items:center; }
+  .seats .lbl { text-align:center; color:var(--muted); font-size:12px; }
+  .seat { width:36px; height:32px; padding:0; font-size:11px; border-radius:6px 6px 10px 10px; }
+  .seat.taken { background:#c9cdd6; color:#555; text-decoration:line-through; }
+  .seat.pick { background:#f6c445; border-color:#c99a1f; }
+  .seat.held { background:#8fd19e; border-color:#3f9a57; }
+  .legend { display:flex; gap:14px; justify-content:center; font-size:12px; color:var(--muted); margin-top:8px; }
+  .legend i { display:inline-block; width:12px; height:12px; border-radius:3px; border:1px solid var(--line); vertical-align:-2px; margin-right:4px; }
+  .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+  .tabs button.active { background:#eaf1fb; border-color:var(--accent); }
+  .paybox { margin-top:10px; padding-top:10px; border-top:1px dashed var(--line); }
+  .hidden { display:none !important; }
+  .muted { color:var(--muted); font-size:13px; }
+  .errorbox { border:2px solid var(--bad); background:#fff7f6; }
+  .errorbox h2 { color:var(--bad); }
+  .ticket { border:2px dashed #8a93a5; border-radius:8px; padding:8px 12px; margin:6px 0; font-family: "Courier New", monospace; background:#fffdf4; }
+  .dfa-state { font-size:22px; font-weight:600; }
+  .dfa-state small { font-size:13px; font-weight:normal; color:var(--muted); display:block; }
+  .kv { display:flex; justify-content:space-between; gap:10px; margin:6px 0; font-size:14px; }
+  .kv code, .tape code { font-family: "Courier New", monospace; }
+  .tape { font-family:"Courier New", monospace; background:#f6f7fa; border:1px solid var(--line); border-radius:6px; padding:6px 8px; word-break:break-all; min-height:32px; }
+  .tape b { background:#f6c445; padding:0 3px; border-radius:3px; }
+  ul.statelist { list-style:none; padding:0; margin:8px 0 0; }
+  ul.statelist li { padding:5px 8px; border:1px solid var(--line); border-radius:6px; margin-bottom:5px; font-size:13px; display:flex; justify-content:space-between; }
+  ul.statelist li.accept { border-style:double; border-width:3px; }
+  ul.statelist li.current { background:#1f4e8c; color:#fff; border-color:#1f4e8c; }
+  ul.statelist li .m { opacity:.75; font-size:11px; }
+  .history { font-family:"Courier New", monospace; font-size:12px; max-height:150px; overflow:auto; color:#333; }
+  @media (max-width: 860px) { main { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Movie Ticketing Kiosk</h1>
+  <span>CS 3110 Project 1 &middot; Group 9 &middot; DFA-driven GUI</span>
+</header>
+<main>
+  <section>
+    <div id="notice" class="notice">Loading&hellip;</div>
+
+    <div id="errorPanel" class="panel errorbox hidden">
+      <h2>Error detected</h2>
+      <p id="errorText"></p>
+      <div class="row">
+        <button id="btnOtherSeats">Pick other seats</button>
+        <button id="btnRetry">Retry payment</button>
+        <button id="btnOtherMovie">Pick another movie</button>
+        <button id="btnErrCancel" class="danger">Cancel order</button>
+      </div>
+      <p class="muted" id="recoveryHint"></p>
+    </div>
+
+    <div id="moviePanel" class="panel">
+      <h2>1. Choose a movie</h2>
+      <div id="movies" class="movies"></div>
+    </div>
+
+    <div id="seatPanel" class="panel">
+      <h2>2. Choose seats</h2>
+      <div class="screen">SCREEN</div>
+      <div id="seats" class="seats"></div>
+      <div class="legend">
+        <span><i style="background:#fff"></i>free</span>
+        <span><i style="background:#c9cdd6"></i>taken</span>
+        <span><i style="background:#f6c445"></i>selected</span>
+        <span><i style="background:#8fd19e"></i>held</span>
+      </div>
+      <div class="row" style="margin-top:10px">
+        <button id="btnConfirmSeats" class="primary">Confirm seats</button>
+        <button id="btnClearSeats">Clear selection</button>
+        <span id="seatInfo" class="muted"></span>
+      </div>
+    </div>
+
+    <div id="payPanel" class="panel">
+      <h2>3. Pay</h2>
+      <p id="orderInfo" class="muted"></p>
+      <div class="row tabs">
+        <button data-method="cash" class="tab">Cash</button>
+        <button data-method="card" class="tab">Card</button>
+        <button data-method="e-wallet" class="tab">E-wallet</button>
+      </div>
+      <div id="cashBox" class="paybox hidden">
+        <div class="row" id="denoms"></div>
+        <div class="row" style="margin-top:8px">
+          <input id="cashAmount" placeholder="Amount, e.g. 30 or 0.25" size="18">
+          <button id="btnInsertCash">Insert</button>
+          <button id="btnReturnCash">Return inserted cash</button>
+        </div>
+        <p class="kv"><span>Inserted</span><b id="cashInserted">$0.00</b></p>
+      </div>
+      <div id="cardBox" class="paybox hidden">
+        <div class="row">
+          <input id="cardNumber" placeholder="Card number" size="24" value="4242 4242 4242 4242">
+          <button id="btnPayCard" class="primary">Pay by card</button>
+        </div>
+        <p class="muted">Demo: 4242 4242 4242 4242 approves, 4000 0000 0000 0002 is declined.</p>
+      </div>
+      <div id="walletBox" class="paybox hidden">
+        <div class="row">
+          <input id="walletId" placeholder="Wallet ID" size="18" value="alice@pay">
+          <button id="btnPayWallet" class="primary">Pay with e-wallet</button>
+        </div>
+        <p class="muted">Demo wallets: alice@pay has $100.00, bob@pay has $5.00.</p>
+      </div>
+    </div>
+
+    <div id="dispensePanel" class="panel">
+      <h2>4. Tickets</h2>
+      <p id="paidInfo" class="muted"></p>
+      <div id="tickets"></div>
+      <p id="changeInfo"></p>
+      <div class="row">
+        <button id="btnDispense" class="primary">Print tickets</button>
+        <button id="btnCollect" class="primary">Take tickets</button>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="row">
+        <button id="btnCancel" class="danger">Cancel order</button>
+        <button id="btnReset">Reset kiosk</button>
+        <span class="muted">Cancel ends the order and refunds anything paid. Reset starts a fresh kiosk with the original seats.</span>
+      </div>
+    </div>
+  </section>
+
+  <aside>
+    <div class="panel">
+      <h2>DFA monitor</h2>
+      <div class="dfa-state"><span id="dfaLabel"></span> <span id="dfaName"></span><small id="dfaOut"></small></div>
+      <div class="kv"><span>Symbol just consumed</span><code id="dfaSym">&ndash;</code></div>
+      <div class="kv"><span>Accepting?</span><span id="dfaAcc"></span></div>
+      <div class="muted">Running input string</div>
+      <div class="tape" id="tape">&epsilon;</div>
+      <ul class="statelist" id="statelist"></ul>
+      <div class="muted">Transitions so far</div>
+      <div class="history" id="history"></div>
+    </div>
+    <div class="panel">
+      <h2>Symbols allowed now</h2>
+      <div id="allowed" class="tape"></div>
+      <p class="muted">Symbols that would lead to the trap state are disabled in the kiosk, as in the CLI.</p>
+    </div>
+  </aside>
+</main>
+<script>
+let kioskState = null;          // last kiosk description from the server (the source of truth)
+let pickedSeats = [];           // seats clicked in the grid but not yet confirmed
+let selectedPaymentTab = "cash";
+
+function findElement(elementId) {
+  return document.getElementById(elementId);
+}
+
+async function sendRequest(path, requestBody) {
+  let options = {};
+  if (requestBody !== undefined) {
+    options = { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(requestBody) };
+  }
+  const response = await fetch(path, options);
+  const responseData = await response.json();
+  if (responseData.state) {
+    kioskState = responseData;
+    pickedSeats = [];
+    drawPage();
+  } else {
+    findElement("notice").textContent = responseData.error || "Request failed";
+    findElement("notice").className = "notice error";
+  }
+}
+
+function createElement(tagName, attributes = {}, text) {
+  const element = document.createElement(tagName);
+  for (const attributeName of Object.keys(attributes)) {
+    if (attributeName === "class") {
+      element.className = attributes[attributeName];
+    } else {
+      element[attributeName] = attributes[attributeName];
+    }
+  }
+  if (text !== undefined) {
+    element.textContent = text;
+  }
+  return element;
+}
+
+function drawErrorPanel() {
+  const actionsAllowed = kioskState.actions;
+  const inErrorState = kioskState.state === "Error_Detected";
+  findElement("errorPanel").classList.toggle("hidden", !inErrorState);
+  if (inErrorState) {
+    findElement("errorText").textContent = kioskState.error_detail;
+    findElement("btnOtherSeats").disabled = kioskState.error !== "seats";
+    findElement("btnRetry").disabled = kioskState.error !== "payment";
+    findElement("btnOtherMovie").disabled = !actionsAllowed.movie;
+    findElement("btnErrCancel").disabled = !actionsAllowed.cancel;
+    if (kioskState.error === "seats") {
+      findElement("recoveryHint").textContent = "Seat problem: pick other seats below, choose another movie, or cancel.";
+    } else {
+      findElement("recoveryHint").textContent =
+        "Payment problem: retry with the same or another payment method, choose another movie, or cancel.";
+    }
+}
+}
+
+function drawMovieList() {
+  const movieList = findElement("movies");
+  movieList.innerHTML = "";
+  for (const movie of kioskState.movies) {
+    let buttonClass = "movie";
+    if (movie.selected) {
+      buttonClass = "movie selected";
+    }
+    const movieButton = createElement("button", { class: buttonClass, disabled: !kioskState.actions.movie });
+    let titleText = movie.title;
+    if (movie.sold_out) {
+      titleText = movie.title + " (sold out)";
+    }
+    movieButton.append(createElement("span", {}, titleText), createElement("small", {}, movie.time + "  " + movie.price_text));
+    movieButton.onclick = () => sendRequest("/api/movie", { movie_id: movie.id });
+    movieList.append(movieButton);
+  }
+}
+
+function drawSeatGrid() {
+  const seatGrid = findElement("seats");
+  const grid = kioskState.grid;
+  const seatsAllowed = kioskState.actions.seats;
+  seatGrid.innerHTML = "";
+  seatGrid.append(createElement("span", { class: "lbl" }, ""));
+  for (let columnNumber = 1; columnNumber <= grid.cols; columnNumber++) {
+    seatGrid.append(createElement("span", { class: "lbl" }, String(columnNumber)));
+  }
+  for (const rowLetter of grid.rows) {
+    seatGrid.append(createElement("span", { class: "lbl" }, rowLetter));
+    for (let columnNumber = 1; columnNumber <= grid.cols; columnNumber++) {
+      const seatName = rowLetter + columnNumber;
+      const seatIsTaken = grid.taken.includes(seatName);
+      let seatClass = "seat";
+      if (seatIsTaken) {
+        seatClass = "seat taken";
+      } else if (pickedSeats.includes(seatName)) {
+        seatClass = "seat pick";
+      } else if (kioskState.seats.includes(seatName)) {
+        seatClass = "seat held";
+      }
+      const seatButton = createElement("button",
+        { class: seatClass, disabled: !seatsAllowed, title: seatIsTaken ? seatName + " (taken)" : seatName }, seatName);
+      seatButton.onclick = () => {
+        if (pickedSeats.includes(seatName)) {
+          const seatsStillPicked = [];
+          for (const pickedSeat of pickedSeats) {
+            if (pickedSeat !== seatName) {
+              seatsStillPicked.push(pickedSeat);
+            }
+          }
+          pickedSeats = seatsStillPicked;
+        } else if (pickedSeats.length < grid.max_seats) {
+          pickedSeats.push(seatName);
+        }
+        drawPage();
+      };
+      seatGrid.append(seatButton);
+    }
+  }
+  findElement("btnConfirmSeats").disabled = !seatsAllowed || pickedSeats.length === 0;
+  findElement("btnClearSeats").disabled = pickedSeats.length === 0;
+  if (!seatsAllowed) {
+    findElement("seatInfo").textContent = "Seat choice is not available in this state.";
+  } else if (pickedSeats.length) {
+    findElement("seatInfo").textContent = pickedSeats.join(", ") + " selected";
+  } else if (kioskState.seats.length) {
+    findElement("seatInfo").textContent = "Holding " + kioskState.seats.join(", ");
+  } else {
+    findElement("seatInfo").textContent = "Click seats to select them (up to " + grid.max_seats + ").";
+  }
+}
+
+function drawPaymentPanel() {
+  const paymentAllowed = kioskState.actions.pay;
+  document.querySelectorAll(".tab").forEach((tabButton) => {
+    tabButton.disabled = !paymentAllowed;
+    tabButton.classList.toggle("active", tabButton.dataset.method === selectedPaymentTab);
+  });
+  findElement("cashBox").classList.toggle("hidden", selectedPaymentTab !== "cash");
+  findElement("cardBox").classList.toggle("hidden", selectedPaymentTab !== "card");
+  findElement("walletBox").classList.toggle("hidden", selectedPaymentTab !== "e-wallet");
+  const denominationButtons = findElement("denoms");
+  denominationButtons.innerHTML = "";
+  for (const denomination of kioskState.cash.denominations) {
+    const denominationButton = createElement("button", { disabled: !paymentAllowed }, denomination.text);
+    denominationButton.onclick = () => sendRequest("/api/cash", { amount: (denomination.cents / 100).toFixed(2) });
+    denominationButtons.append(denominationButton);
+  }
+  findElement("btnInsertCash").disabled = !paymentAllowed;
+  findElement("btnReturnCash").disabled = kioskState.cash.inserted === 0;
+  findElement("btnPayCard").disabled = !paymentAllowed;
+  findElement("btnPayWallet").disabled = !paymentAllowed;
+  findElement("cashInserted").textContent = kioskState.cash.inserted_text;
+  let selectedMovie = null;
+  for (const movie of kioskState.movies) {
+    if (movie.selected) {
+      selectedMovie = movie;
+    }
+  }
+  if (kioskState.seats.length && selectedMovie) {
+    findElement("orderInfo").textContent = selectedMovie.title + " " + selectedMovie.time + ", seats "
+      + kioskState.seats.join(", ") + ", total " + kioskState.total_text;
+  } else {
+    findElement("orderInfo").textContent = "Choose seats first.";
+  }
+}
+
+function drawTicketsPanel() {
+  const actionsAllowed = kioskState.actions;
+  findElement("btnDispense").disabled = !actionsAllowed.dispense;
+  findElement("btnCollect").disabled = !actionsAllowed.collect;
+  const ticketList = findElement("tickets");
+  ticketList.innerHTML = "";
+  for (const ticket of kioskState.tickets) {
+    ticketList.append(createElement("div", { class: "ticket" },
+      ticket.title + " | " + ticket.time + " | seat " + ticket.seat + " | " + ticket.price_text));
+  }
+  const payment = kioskState.payment;
+  if (kioskState.state === "Ticket_Dispensed" && payment && payment.change) {
+    const changeParts = [];
+    for (const changeItem of payment.change_breakdown) {
+      changeParts.push(changeItem.count + " x " + changeItem.text);
+    }
+    findElement("changeInfo").textContent = "Change: " + payment.change_text + " = " + changeParts.join(", ");
+  } else if (kioskState.state === "Payment_Processed" && payment && payment.change) {
+    findElement("changeInfo").textContent = "Change due: " + payment.change_text;
+  } else {
+    findElement("changeInfo").textContent = "";
+  }
+  findElement("paidInfo").textContent = payment ? "Paid by " + payment.method + " (" + payment.message + ")" : "";
+  findElement("btnCancel").disabled = !actionsAllowed.cancel;
+}
+
+function drawDfaMonitor() {
+  findElement("dfaLabel").textContent = kioskState.label;
+  findElement("dfaName").textContent = kioskState.state;
+  findElement("dfaOut").textContent = kioskState.output;
+  if (kioskState.last_symbol) {
+    findElement("dfaSym").textContent = kioskState.last_symbol + " (" + kioskState.last_symbol_name + ")";
+  } else {
+    findElement("dfaSym").textContent = "\u2013";
+  }
+  findElement("dfaAcc").textContent = kioskState.accepting ? "yes (in F)" : "no";
+
+  const inputTape = findElement("tape");
+  inputTape.innerHTML = "";
+  if (!kioskState.input.length) {
+    inputTape.textContent = "\u03b5";
+  }
+  kioskState.input.forEach((symbolCode, position) => {
+    if (position === kioskState.input.length - 1) {
+      inputTape.append(createElement("b", {}, symbolCode));  // highlight the symbol just consumed
+    } else {
+      inputTape.append(document.createTextNode(symbolCode));
+    }
+    if (position < kioskState.input.length - 1) {
+      inputTape.append(document.createTextNode(" "));
+    }
+  });
+
+  const stateList = findElement("statelist");
+  stateList.innerHTML = "";
+  for (const state of kioskState.states) {
+    let itemClass = "";
+    if (state.accepting) {
+      itemClass = "accept ";
+    }
+    if (state.current) {
+      itemClass = itemClass + "current";
+    }
+    const stateItem = createElement("li", { class: itemClass });
+    let stateText = state.label + "  " + state.name;
+    if (state.accepting) {
+      stateText = stateText + "  (accepting)";
+    }
+    stateItem.append(createElement("span", {}, stateText),
+      createElement("span", { class: "m" }, state.current ? "\u25c0 current" : ""));
+    stateList.append(stateItem);
+  }
+
+  const historyLines = [];
+  for (const transition of kioskState.history) {
+    historyLines.push(transition.from + " --" + transition.symbol + "--> " + transition.to);
+  }
+  findElement("history").textContent = historyLines.join("\n") || "(none)";
+
+  const allowedSymbolTexts = [];
+  for (const symbolCode of Object.keys(kioskState.allowed_symbols)) {
+    if (kioskState.allowed_symbols[symbolCode]) {
+      allowedSymbolTexts.push(symbolCode);
+    } else {
+      allowedSymbolTexts.push("(" + symbolCode + ")");
+    }
+  }
+  findElement("allowed").textContent = allowedSymbolTexts.join("  ");
+}
+
+function drawPage() {
+  const notice = kioskState.notice || { kind: "info", text: "" };
+  findElement("notice").textContent = notice.text;
+  findElement("notice").className = "notice " + (notice.kind || "info");
+  drawErrorPanel();
+  drawMovieList();
+  drawSeatGrid();
+  drawPaymentPanel();
+  drawTicketsPanel();
+  drawDfaMonitor();
+}
+
+findElement("btnConfirmSeats").onclick = () => sendRequest("/api/seats", { seats: pickedSeats });
+findElement("btnClearSeats").onclick = () => { pickedSeats = []; drawPage(); };
+document.querySelectorAll(".tab").forEach((tabButton) => {
+  tabButton.onclick = () => { selectedPaymentTab = tabButton.dataset.method; drawPage(); };
+});
+findElement("btnInsertCash").onclick = () => sendRequest("/api/cash", { amount: findElement("cashAmount").value });
+findElement("btnReturnCash").onclick = () => sendRequest("/api/cash/return", {});
+findElement("btnPayCard").onclick = () => sendRequest("/api/pay", { method: "card", detail: findElement("cardNumber").value });
+findElement("btnPayWallet").onclick = () => sendRequest("/api/pay", { method: "e-wallet", detail: findElement("walletId").value });
+findElement("btnDispense").onclick = () => sendRequest("/api/dispense", {});
+findElement("btnCollect").onclick = () => sendRequest("/api/collect", {});
+findElement("btnCancel").onclick = () => sendRequest("/api/cancel", {});
+findElement("btnErrCancel").onclick = () => sendRequest("/api/cancel", {});
+findElement("btnReset").onclick = () => sendRequest("/api/reset", {});
+findElement("btnOtherSeats").onclick = () => { findElement("seatPanel").scrollIntoView({ behavior: "smooth" }); };
+findElement("btnRetry").onclick = () => { findElement("payPanel").scrollIntoView({ behavior: "smooth" }); };
+findElement("btnOtherMovie").onclick = () => { findElement("moviePanel").scrollIntoView({ behavior: "smooth" }); };
+
+sendRequest("/api/state");
+</script>
+</body>
+</html>
