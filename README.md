@@ -74,4 +74,8 @@ The generated evidence is stored in `results/`:
 
 The test inputs and expected outcomes are in `tests/cases.csv`. The editable DFA diagram is in `docs/kiosk.drawio`; the finished report belongs at `docs/report.pdf`.
 
+Generative AI Attribution
+
+Cursor assisted with the creation of this README, and used for code-snippets and debugging of the Python codebase, especially graphical interface styling, automated test cases, and results-generation scripts. AI-assisted code was reviewed and integrated by members of Group 9.
+
 The project is licensed under MIT (see `LICENSE`). 
