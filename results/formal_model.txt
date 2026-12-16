@@ -1,0 +1,20 @@
+Alphabet (code, symbol, meaning):
+m	movie_selected	The customer selects a movie (or changes the selection).
+s	seats_chosen	The customer picks seats and every picked seat is free.
+p	payment_made	A payment (cash, card or e-wallet) succeeds and covers the total.
+u	seats_unavailable	A requested or held seat is taken (overbooked or sold out).
+f	payment_failed	A payment is declined, cannot make change, or fails at capture.
+r	error_resolved	The customer fixes the error: new free seats, or a retried payment is about to be made.
+t	ticket_dispensed	The kiosk prints the tickets and pays out any change.
+x	reset	Added symbol: cancel button or inactivity timeout; after a sale, the customer taking the tickets.
+
+Complete transition table:
+state	m	s	p	u	f	r	t	x
+->*q0 Idle	q1	q6	q6	q6	q6	q6	q6	q0
+q1 Movie_Selected	q1	q2	q6	q5	q6	q6	q6	q0
+q2 Seats_Chosen	q1	q2	q3	q5	q5	q6	q6	q0
+q3 Payment_Processed	q6	q6	q6	q5	q5	q6	q4	q0
+*q4 Ticket_Dispensed	q6	q6	q6	q6	q6	q6	q6	q0
+q5 Error_Detected	q1	q6	q6	q5	q5	q2	q6	q0
+q6 Trap	q6	q6	q6	q6	q6	q6	q6	q6
+Total cells: 56

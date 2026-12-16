@@ -1,0 +1,37 @@
+id,input,expected,expected_final,tests
+1,,accept,Idle,empty string; q0 is in F
+2,x,accept,Idle,one symbol: reset at Idle is a self-loop
+3,m,reject,Movie_Selected,one symbol; shortest rejected string
+4,t,reject,Trap,dispense with nothing sold (Idle to Trap)
+5,u,reject,Trap,seat error with no order (Idle to Trap)
+6,r,reject,Trap,resolve with no error
+7,m s p t,accept,Ticket_Dispensed,shortest accepted purchase
+8,m s p t x,accept,Idle,"purchase, then tickets collected (epsilon fix)"
+9,m s p t x m s p t x,accept,Idle,two customers back to back
+10,m s t,reject,Trap,almost valid: payment skipped
+11,m p t,reject,Trap,almost valid: seats skipped
+12,m s p p,reject,Trap,double payment
+13,m s p t t,reject,Trap,second dispense
+14,m u r p t,accept,Ticket_Dispensed,"seat error from Movie_Selected, recovered"
+15,m s u r p t,accept,Ticket_Dispensed,"seat error from Seats_Chosen, recovered"
+16,m s f r p t,accept,Ticket_Dispensed,"payment failure, retry succeeds"
+17,m s p f r p t,accept,Ticket_Dispensed,capture failure from Payment_Processed
+18,m s p u r p t,accept,Ticket_Dispensed,seat sold during payment (Payment_Processed)
+19,m s f f u r p t,accept,Ticket_Dispensed,repeated errors loop on Error_Detected
+20,m s u m s p t,accept,Ticket_Dispensed,recover by picking another movie
+21,m s f,reject,Error_Detected,string ends inside the error state
+22,m s u r,reject,Seats_Chosen,error resolved but never paid
+23,m s u s,reject,Trap,seats_chosen in error state (must resolve)
+24,m s r,reject,Trap,resolve when there is no error
+25,m x,accept,Idle,cancel from Movie_Selected
+26,m s x,accept,Idle,cancel from Seats_Chosen
+27,m s p x,accept,Idle,cancel after payment (refund)
+28,m s f x,accept,Idle,cancel from Error_Detected
+29,m s p t m,reject,Trap,new order before tickets collected
+30,m s p t m x,reject,Trap,boundary: reset cannot leave Trap
+31,m m m s s p t,accept,Ticket_Dispensed,change movie and seats (self-loops)
+32,m s m s p t,accept,Ticket_Dispensed,go back from Seats_Chosen to movies
+33,m s f r f r f r p t x,accept,Idle,"boundary: three failed payments, no retry limit"
+34,m s p t x x,accept,Idle,extra reset at Idle
+35,m s coin p,error,,token not in the alphabet
+36,movie_selected seats_chosen payment_made ticket_dispensed reset,accept,Idle,full symbol names instead of codes

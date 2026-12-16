@@ -1,0 +1,39 @@
+Table-filling minimization of kiosk.json
+states before: 7
+unreachable states: none
+pairs checked: 21
+rounds that marked new pairs: 3
+  round 0: Idle / Error_Detected distinguished by 'ε'
+  round 0: Idle / Movie_Selected distinguished by 'ε'
+  round 0: Idle / Payment_Processed distinguished by 'ε'
+  round 0: Idle / Seats_Chosen distinguished by 'ε'
+  round 0: Idle / Trap distinguished by 'ε'
+  round 0: Movie_Selected / Ticket_Dispensed distinguished by 'ε'
+  round 0: Payment_Processed / Ticket_Dispensed distinguished by 'ε'
+  round 0: Seats_Chosen / Ticket_Dispensed distinguished by 'ε'
+  round 0: Ticket_Dispensed / Error_Detected distinguished by 'ε'
+  round 0: Ticket_Dispensed / Trap distinguished by 'ε'
+  round 1: Error_Detected / Trap distinguished by 'x'
+  round 1: Movie_Selected / Payment_Processed distinguished by 't'
+  round 1: Movie_Selected / Trap distinguished by 'x'
+  round 1: Payment_Processed / Error_Detected distinguished by 't'
+  round 1: Payment_Processed / Trap distinguished by 't'
+  round 1: Seats_Chosen / Payment_Processed distinguished by 't'
+  round 1: Seats_Chosen / Trap distinguished by 'x'
+  round 2: Idle / Ticket_Dispensed distinguished by 'm x'
+  round 2: Movie_Selected / Error_Detected distinguished by 's x'
+  round 2: Movie_Selected / Seats_Chosen distinguished by 'p t'
+  round 2: Seats_Chosen / Error_Detected distinguished by 's x'
+indistinguishable pairs: none
+blocks: {Idle} | {Movie_Selected} | {Seats_Chosen} | {Payment_Processed} | {Ticket_Dispensed} | {Error_Detected} | {Trap}
+states after: 7
+
+Merged transition table (B0, B1, ... denote the blocks above):
+block	m	s	p	u	f	r	t	x
+->*B0	B1	B6	B6	B6	B6	B6	B6	B0
+B1	B1	B2	B6	B5	B6	B6	B6	B0
+B2	B1	B2	B3	B5	B5	B6	B6	B0
+B3	B6	B6	B6	B5	B5	B6	B4	B0
+*B4	B6	B6	B6	B6	B6	B6	B6	B0
+B5	B1	B6	B6	B5	B5	B2	B6	B0
+B6	B6	B6	B6	B6	B6	B6	B6	B6

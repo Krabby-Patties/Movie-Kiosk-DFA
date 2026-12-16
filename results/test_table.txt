@@ -1,0 +1,40 @@
+ #  input                                                expected actual   final state       pass  what it tests
+----------------------------------------------------------------------------------------------------------------
+ 1  (empty string)                                       accept   accept   Idle              yes   empty string; q0 is in F
+ 2  x                                                    accept   accept   Idle              yes   one symbol: reset at Idle is a self-loop
+ 3  m                                                    reject   reject   Movie_Selected    yes   one symbol; shortest rejected string
+ 4  t                                                    reject   reject   Trap              yes   dispense with nothing sold (Idle to Trap)
+ 5  u                                                    reject   reject   Trap              yes   seat error with no order (Idle to Trap)
+ 6  r                                                    reject   reject   Trap              yes   resolve with no error
+ 7  m s p t                                              accept   accept   Ticket_Dispensed  yes   shortest accepted purchase
+ 8  m s p t x                                            accept   accept   Idle              yes   purchase, then tickets collected (epsilon fix)
+ 9  m s p t x m s p t x                                  accept   accept   Idle              yes   two customers back to back
+10  m s t                                                reject   reject   Trap              yes   almost valid: payment skipped
+11  m p t                                                reject   reject   Trap              yes   almost valid: seats skipped
+12  m s p p                                              reject   reject   Trap              yes   double payment
+13  m s p t t                                            reject   reject   Trap              yes   second dispense
+14  m u r p t                                            accept   accept   Ticket_Dispensed  yes   seat error from Movie_Selected, recovered
+15  m s u r p t                                          accept   accept   Ticket_Dispensed  yes   seat error from Seats_Chosen, recovered
+16  m s f r p t                                          accept   accept   Ticket_Dispensed  yes   payment failure, retry succeeds
+17  m s p f r p t                                        accept   accept   Ticket_Dispensed  yes   capture failure from Payment_Processed
+18  m s p u r p t                                        accept   accept   Ticket_Dispensed  yes   seat sold during payment (Payment_Processed)
+19  m s f f u r p t                                      accept   accept   Ticket_Dispensed  yes   repeated errors loop on Error_Detected
+20  m s u m s p t                                        accept   accept   Ticket_Dispensed  yes   recover by picking another movie
+21  m s f                                                reject   reject   Error_Detected    yes   string ends inside the error state
+22  m s u r                                              reject   reject   Seats_Chosen      yes   error resolved but never paid
+23  m s u s                                              reject   reject   Trap              yes   seats_chosen in error state (must resolve)
+24  m s r                                                reject   reject   Trap              yes   resolve when there is no error
+25  m x                                                  accept   accept   Idle              yes   cancel from Movie_Selected
+26  m s x                                                accept   accept   Idle              yes   cancel from Seats_Chosen
+27  m s p x                                              accept   accept   Idle              yes   cancel after payment (refund)
+28  m s f x                                              accept   accept   Idle              yes   cancel from Error_Detected
+29  m s p t m                                            reject   reject   Trap              yes   new order before tickets collected
+30  m s p t m x                                          reject   reject   Trap              yes   boundary: reset cannot leave Trap
+31  m m m s s p t                                        accept   accept   Ticket_Dispensed  yes   change movie and seats (self-loops)
+32  m s m s p t                                          accept   accept   Ticket_Dispensed  yes   go back from Seats_Chosen to movies
+33  m s f r f r f r p t x                                accept   accept   Idle              yes   boundary: three failed payments, no retry limit
+34  m s p t x x                                          accept   accept   Idle              yes   extra reset at Idle
+35  m s coin p                                           error    error    -                 yes   token not in the alphabet
+36  movie_selected seats_chosen payment_made ticket_dispensed reset accept   accept   Idle              yes   full symbol names instead of codes
+
+test strings: 36/36 pass

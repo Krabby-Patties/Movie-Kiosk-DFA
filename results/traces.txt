@@ -1,0 +1,8 @@
+Normal purchase: m s p t x
+  Idle --m--> Movie_Selected --s--> Seats_Chosen --p--> Payment_Processed --t--> Ticket_Dispensed --x--> Idle  ACCEPT
+Error and recovery (payment declined, then retried): m s f r p t
+  Idle --m--> Movie_Selected --s--> Seats_Chosen --f--> Error_Detected --r--> Seats_Chosen --p--> Payment_Processed --t--> Ticket_Dispensed  ACCEPT
+Topic case: error edge out of Payment_Processed (seat sold mid-payment): m s p u r p t x
+  Idle --m--> Movie_Selected --s--> Seats_Chosen --p--> Payment_Processed --u--> Error_Detected --r--> Seats_Chosen --p--> Payment_Processed --t--> Ticket_Dispensed --x--> Idle  ACCEPT
+Rejected: new order before the tickets are taken: m s p t m x
+  Idle --m--> Movie_Selected --s--> Seats_Chosen --p--> Payment_Processed --t--> Ticket_Dispensed --m--> Trap --x--> Trap  REJECT
